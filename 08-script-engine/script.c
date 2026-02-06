@@ -1,6 +1,6 @@
 /*
  * Minimal Script Engine in C
- * Supports: variables, arithmetic, if/else, while loops, print
+ * Supports: variables, arithmetic, if/else, while loops, for loops, print
  *
  * Syntax example:
  *   var x = 10
@@ -8,6 +8,7 @@
  *     print x
  *     x = x - 1
  *   end
+ *   for i = 1 to 5 do print i end
  *   if x == 0 then print 42 end
  */
 
@@ -18,16 +19,16 @@
 
 /* Token types */
 enum { T_NUM=1, T_ID, T_VAR, T_IF, T_THEN, T_ELSE, T_END, T_WHILE, T_DO,
-       T_PRINT, T_EQ, T_NE, T_LE, T_GE, T_EOF };
+       T_PRINT, T_FOR, T_TO, T_EQ, T_NE, T_LE, T_GE, T_EOF };
 
 /* AST node types */
-enum { N_NUM=1, N_VAR, N_BIN, N_ASSIGN, N_IF, N_WHILE, N_PRINT, N_SEQ };
+enum { N_NUM=1, N_VAR, N_BIN, N_ASSIGN, N_IF, N_WHILE, N_FOR, N_PRINT, N_SEQ };
 
 typedef struct Node {
     int type;
     int val;
     char name[32];
-    struct Node *left, *right, *cond, *body, *els;
+    struct Node *left, *right, *cond, *body, *els, *step;
 } Node;
 
 /* Variables storage */
@@ -60,6 +61,8 @@ static void next(void) {
         else if (!strcmp(tokid, "end")) tok = T_END;
         else if (!strcmp(tokid, "while")) tok = T_WHILE;
         else if (!strcmp(tokid, "do")) tok = T_DO;
+        else if (!strcmp(tokid, "for")) tok = T_FOR;
+        else if (!strcmp(tokid, "to")) tok = T_TO;
         else if (!strcmp(tokid, "print")) tok = T_PRINT;
         else tok = T_ID;
         return;
@@ -165,6 +168,17 @@ static Node *stmt(void) {
         if (tok == T_DO) next();
         n->body = block();
         if (tok == T_END) next();
+    } else if (tok == T_FOR) {
+        next();
+        n = mknode(N_FOR);
+        strcpy(n->name, tokid); next(); /* loop var */
+        if (tok == '=') next();
+        n->left = expr();  /* start value */
+        if (tok == T_TO) next();
+        n->right = expr(); /* end value */
+        if (tok == T_DO) next();
+        n->body = block();
+        if (tok == T_END) next();
     } else if (tok == T_PRINT) {
         next();
         n = mknode(N_PRINT);
@@ -207,6 +221,11 @@ static int eval(Node *n) {
     case N_ASSIGN: *getvar(n->name) = eval(n->right); return 0;
     case N_IF: if (eval(n->cond)) eval(n->body); else eval(n->els); return 0;
     case N_WHILE: while (eval(n->cond)) eval(n->body); return 0;
+    case N_FOR: {
+        int *v = getvar(n->name), end = eval(n->right);
+        for (*v = eval(n->left); *v <= end; (*v)++) eval(n->body);
+        return 0;
+    }
     case N_PRINT: printf("%d\n", eval(n->right)); return 0;
     case N_SEQ: eval(n->left); return eval(n->right);
     }
